@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vowel Heist — recover the stolen vowels</title>
+<style>
+  :root {
+    --bg: #0d1226;
+    --panel: #171d38;
+    --panel2: #1f2650;
+    --gold: #f5b942;
+    --gold-dim: #c98f1f;
+    --ink: #f2f4ff;
+    --muted: #9aa3c7;
+    --green: #3ddc84;
+    --red: #ff5a5a;
+    --tile: #232b52;
+    --tile-blank: #141a33;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "Trebuchet MS", Verdana, Geneva, sans-serif; }
+  body { display: flex; justify-content: center; }
+  #app { width: 100%; max-width: 920px; padding: 14px 18px 26px; }
+
+  /* ---- top bar ---- */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 6px 2px 12px; border-bottom: 2px solid var(--panel2); }
+  .logo { font-size: 30px; font-weight: 900; letter-spacing: 1px; color: var(--gold); }
+  .logo small { display: block; font-size: 11px; letter-spacing: 3px; color: var(--muted); font-weight: 700; }
+  .stats { display: flex; gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--panel2); border-radius: 10px;
+    padding: 6px 12px; text-align: center; min-width: 74px; }
+  .stat b { display: block; font-size: 20px; line-height: 1.1; }
+  .stat span { font-size: 10px; letter-spacing: 2px; color: var(--muted); font-weight: 700; }
+  .stat.hot b { color: var(--gold); }
+
+  /* ---- clue card ---- */
+  #clue { background: var(--panel); border: 1px solid var(--panel2); border-radius: 14px;
+    padding: 14px 18px; margin: 16px 0 10px; }
+  #clue .cat { display: inline-block; background: var(--gold); color: #231a02; font-weight: 900;
+    font-size: 12px; letter-spacing: 2px; padding: 3px 10px; border-radius: 20px; }
+  #clue .text { font-size: 22px; margin: 10px 0 0; line-height: 1.35; }
+  #clue .sub { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+
+  /* ---- timer ---- */
+  #timer { height: 12px; background: var(--tile-blank); border-radius: 8px; overflow: hidden; margin: 0 0 14px; }
+  #timerbar { height: 100%; width: 100%; background: var(--green); border-radius: 8px; }
+  #timerbar.low { background: var(--red); }
+
+  /* ---- letter tiles ---- */
+  .tiles { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin: 8px 0 4px; }
+  .tile { width: 52px; height: 62px; display: flex; align-items: center; justify-content: center;
+    font-size: 34px; font-weight: 900; border-radius: 10px; background: var(--tile);
+    border: 2px solid #38427a; text-transform: uppercase; }
+  .tile.blank { background: var(--tile-blank); color: var(--gold); border-style: dashed; }
+  .tile.bought { background: #3a2f10; border-color: var(--gold); color: var(--gold); }
+  .tile.good { background: #0e3d24; border-color: var(--green); color: var(--green); }
+  .tile.bad { background: #4d1414; border-color: var(--red); color: var(--red); }
+  .tile.shake { animation: shake .3s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .guess-label, .skel-label { text-align: center; color: var(--muted); font-size: 11px;
+    letter-spacing: 3px; font-weight: 700; margin: 10px 0 0; }
+  #guess .tile { border-color: var(--gold-dim); }
+  #guess .tile.filled { background: var(--panel2); }
+
+  /* ---- feedback ---- */
+  #feedback { min-height: 34px; text-align: center; font-size: 20px; font-weight: 800; margin: 10px 0 2px; }
+  #feedback.good { color: var(--green); }
+  #feedback.bad { color: var(--red); }
+  #feedback.info { color: var(--gold); }
+
+  /* ---- on-screen keyboard ---- */
+  #keyboard { margin: 12px auto 0; max-width: 640px; }
+  .krow { display: flex; gap: 5px; justify-content: center; margin-bottom: 5px; }
+  .key { flex: 1; max-width: 58px; height: 48px; font-size: 19px; font-weight: 800; cursor: pointer;
+    background: var(--tile); color: var(--ink); border: 1px solid #38427a; border-radius: 8px; }
+  .key:hover { background: var(--panel2); }
+  .key.wide { max-width: 92px; font-size: 14px; color: var(--gold); }
+
+  /* ---- actions ---- */
+  #actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  button.action { font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+    padding: 11px 18px; border-radius: 10px; border: 2px solid var(--gold-dim);
+    background: #2a2110; color: var(--gold); }
+  button.action:disabled { opacity: .4; cursor: default; }
+  button.action.ghost { background: transparent; color: var(--muted); border-color: #38427a; }
+
+  /* ---- overlays: title + end screens ---- */
+  .overlay { position: fixed; inset: 0; background: rgba(8, 10, 24, .92); display: flex;
+    align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+  .overlay.hidden { display: none; }
+  .card { background: var(--panel); border: 2px solid var(--gold-dim); border-radius: 18px;
+    max-width: 640px; width: 100%; padding: 26px 30px; text-align: center; }
+  .card h1 { margin: 0; font-size: 44px; color: var(--gold); letter-spacing: 1px; }
+  .card h2 { margin: 0 0 6px; font-size: 34px; color: var(--gold); }
+  .card .tag { font-size: 17px; color: var(--ink); margin: 8px 0 0; }
+  .card .rules { text-align: left; font-size: 16px; line-height: 1.55; margin: 18px 0 6px; }
+  .card .rules b { color: var(--gold); }
+  .card .twist { background: #2a2110; border: 1px dashed var(--gold-dim); border-radius: 10px;
+    padding: 10px 14px; font-size: 15px; line-height: 1.5; margin: 12px 0; text-align: left; }
+  .card .twist b { color: var(--gold); }
+  .bigbtn { font-family: inherit; font-size: 22px; font-weight: 900; cursor: pointer; margin-top: 14px;
+    padding: 14px 42px; border-radius: 12px; border: none; background: var(--gold); color: #231a02; }
+  .bigbtn:hover { background: #ffc95e; }
+  .score-line { font-size: 22px; margin: 6px 0; }
+  .score-line b { color: var(--gold); }
+  .rank { font-size: 26px; font-weight: 900; color: var(--green); margin: 10px 0 2px; }
+  .best { color: var(--muted); font-size: 14px; margin-top: 10px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">VOWEL HEIST<small>RECOVER THE STOLEN VOWELS</small></div>
+    <div class="stats">
+      <div class="stat"><b id="stat-round">1/10</b><span>CASE</span></div>
+      <div class="stat" id="stat-streak-box"><b id="stat-streak">0</b><span>STREAK</span></div>
+      <div class="stat"><b id="stat-coins">0</b><span>COINS</span></div>
+      <div class="stat"><b id="stat-score">0</b><span>SCORE</span></div>
+    </div>
+  </header>
+
+  <div id="clue">
+    <span class="cat" id="clue-cat">ANIMALS</span>
+    <p class="text" id="clue-text">The thief left a clue here.</p>
+    <p class="sub" id="clue-sub">Type the full word. The gold letters are consonants the thief could not steal.</p>
+  </div>
+
+  <div id="timer"><div id="timerbar"></div></div>
+
+  <p class="skel-label">THE STOLEN WORD — VOWELS MISSING</p>
+  <div class="tiles" id="skeleton"></div>
+
+  <p class="guess-label">YOUR GUESS — TYPE OR TAP THE LETTERS</p>
+  <div class="tiles" id="guess"></div>
+
+  <div id="feedback"></div>
+
+  <div id="keyboard"></div>
+
+  <div id="actions">
+    <button class="action" id="btn-vowel">Buy back a vowel — 2 coins</button>
+    <button class="action ghost" id="btn-skip">Skip this word</button>
+    <button class="action ghost" id="btn-clear">Clear</button>
+  </div>
+</div>
+
+<div class="overlay" id="title-screen">
+  <div class="card">
+    <h1>VOWEL HEIST</h1>
+    <p class="tag">A gang of vowels has been stolen from every word in town.<br>Only you can put them back.</p>
+    <div class="rules">
+      <b>How to play:</b> each case shows a word with its vowels stolen — only the
+      consonants remain. Read the clue, then type the full word before the timer runs out.
+      Ten cases make one heist.
+      <br><b>Controls:</b> type on your keyboard, or tap the letters on screen.
+      <b>Enter</b> checks your word, <b>Backspace</b> erases a letter.
+    </div>
+    <div class="twist"><b>The twist:</b> vowels are the loot. Every word you recover earns coins,
+      and coins buy vowels back — 2 coins reveals one missing vowel. Streaks multiply your
+      points, but a wrong guess costs you 2 seconds. Skip a word and your streak breaks.</div>
+    <button class="bigbtn" id="btn-start">Start the heist</button>
+    <p class="best" id="title-best">No heist yet — your best score will live here.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="end-screen">
+  <div class="card">
+    <h2 id="end-title">Heist complete!</h2>
+    <div class="rank" id="end-rank">Master Thief</div>
+    <p class="score-line">Score: <b id="end-score">0</b></p>
+    <p class="score-line">Words recovered: <b id="end-words">0 / 10</b></p>
+    <p class="score-line">Best streak: <b id="end-streak">0</b></p>
+    <p class="best" id="end-best"></p>
+    <button class="bigbtn" id="btn-again">Play again</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
